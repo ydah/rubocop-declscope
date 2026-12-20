@@ -2,6 +2,7 @@
 
 require "minitest/autorun"
 require "tmpdir"
+require "fileutils"
 require_relative "../lib/rubocop-declscope"
 
 class PluginTest < Minitest::Test
@@ -36,7 +37,7 @@ class PluginTest < Minitest::Test
     assert_equal 3, report.offenses.first.line
     assert_match(/boundary/, report.offenses.first.message)
     corrected = report.correctors.first.rewrite
-    assert_equal File.read("base.rb").sub("  private", "  # declscope:shared\n  private"), corrected
+    assert_equal File.read("base.rb").sub("  private", "  # declscope:shared(descendants)\n  private"), corrected
     assert_empty investigate("child.rb", options).offenses
     File.write("base.rb", corrected)
     assert_empty investigate("base.rb", options).offenses
@@ -52,12 +53,21 @@ class PluginTest < Minitest::Test
   def test_checksum_covers_the_entire_project
     checksum = COP.new.external_dependency_checksum
     { "child.rb" => "class Child; end", ".declscope.yaml" => "rules: { boundary: off }",
-      ".declscope-baseline.yaml" => "packages: {}", "page.erb" => "<%= token %>" }.each do |path, text|
+      ".declscope-baseline.yaml" => "packages: {}", "page.erb" => "<%= token %>",
+      "Gemfile.lock" => "GEM\n  specs:\n    rails (7.0.0)\n",
+      "tmp/declscope/trace.json" => '{"version":1,"files":{},"calls":[]}' }.each do |path, text|
+      FileUtils.mkdir_p(File.dirname(path))
       File.write(path, text)
       updated = COP.new.external_dependency_checksum
       refute_equal checksum, updated, path
       checksum = updated
     end
+  end
+
+  def test_changing_another_file_updates_findings
+    assert_equal 1, investigate("base.rb", {}).offenses.length
+    File.write("child.rb", "class Child < Base\nend\n")
+    assert_empty investigate("base.rb", {}).offenses
   end
 
   def test_rename_is_left_to_cli

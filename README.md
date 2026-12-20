@@ -24,12 +24,14 @@ plugins:
 
 Run `bundle exec rubocop --only Declscope/Scope` from your project root.
 The cop uses declscope's project configuration and baseline to check saved files
-once per worker. Changes to Ruby files, templates, configuration and baselines
-invalidate RuboCop's cached results. Files with unsaved edits or changes from
+once per worker. Changes to Ruby files, templates, configuration, baselines,
+the lockfile and runtime evidence in `tmp/declscope/` invalidate RuboCop's
+cached results. Files with unsaved edits or changes from
 other autocorrections are skipped until the next run.
 
 Use `bundle exec rubocop -a --only Declscope/Scope` to insert or remove
-directives. Use `bundle exec declscope --fix --diff` to preview renames and
+directives. A boundary fix inserts the narrowest scope that admits every use,
+such as `# declscope:shared(descendants)`. Use `bundle exec declscope --fix --diff` to preview renames and
 `bundle exec declscope --fix` to apply them.
 
 ## Development
