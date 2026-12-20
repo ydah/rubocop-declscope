@@ -1,0 +1,9 @@
+/.bundle/
+/.idea/
+/.vscode/
+/coverage/
+/pkg/
+/tmp/
+/vendor/bundle/
+/Gemfile.lock
+*.gem

@@ -1,15 +1,44 @@
 # rubocop-declscope
 
-Add `gem "rubocop-declscope"` to the development group of your Gemfile and enable the plugin in `.rubocop.yml`.
+Report [declscope](https://github.com/ydah/declscope) namespace boundary and
+directive findings in RuboCop. Requires Ruby 3.3 or later and RuboCop 1.72 or later.
+
+## Installation
+
+Add the plugin to your Gemfile and run `bundle install`.
+
+```ruby
+group :development do
+  gem "rubocop-declscope", require: false
+end
+```
+
+Enable the plugin in `.rubocop.yml`.
 
 ```yaml
 plugins:
   - rubocop-declscope
 ```
 
-Run `bundle exec rubocop --only Declscope/Scope` from your project root.
-The cop reads the saved project once per worker. Changes to Ruby files, templates,
-configuration, and baselines invalidate RuboCop's cached results.
-Files with unsaved edits or changes from other autocorrections are skipped until the next run.
+## Usage
 
-`rubocop -a` can insert and remove directives. Use `declscope --fix` for renames.
+Run `bundle exec rubocop --only Declscope/Scope` from your project root.
+The cop uses declscope's project configuration and baseline to check saved files
+once per worker. Changes to Ruby files, templates, configuration and baselines
+invalidate RuboCop's cached results. Files with unsaved edits or changes from
+other autocorrections are skipped until the next run.
+
+Use `bundle exec rubocop -a --only Declscope/Scope` to insert or remove
+directives. Use `bundle exec declscope --fix --diff` to preview renames and
+`bundle exec declscope --fix` to apply them.
+
+## Development
+
+Run `bundle install`, then `bundle exec rake`. Build the plugin with
+`gem build rubocop-declscope.gemspec`.
+
+The release workflow checks the `vX.Y.Z` tag against the gemspec and runs the
+tests before publishing. Configure RubyGems trusted publishing for this repository,
+workflow `release.yml` and environment `rubygems`.
+
+[MIT license](LICENSE.txt).
