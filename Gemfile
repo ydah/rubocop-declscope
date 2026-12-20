@@ -3,3 +3,5 @@ source "https://rubygems.org"
 gemspec
 gem "minitest", "~> 5.25"
 gem "rake", ">= 13"
+gem "declscope", git: "https://github.com/ydah/declscope.git", ref: ENV["CI_DECLSCOPE_REF"] if ENV["CI_DECLSCOPE_REF"]
+gem "skill_embed", git: "https://github.com/ydah/skill_embed.git", ref: ENV["CI_SKILL_EMBED_REF"] if ENV["CI_SKILL_EMBED_REF"]
