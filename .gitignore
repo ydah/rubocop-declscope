@@ -6,4 +6,5 @@
 /tmp/
 /vendor/bundle/
 /Gemfile.lock
+/gemfiles/*.lock
 *.gem
