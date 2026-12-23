@@ -95,6 +95,22 @@ class CLITest < Minitest::Test
     assert_includes output, "wide.rb"
   end
 
+  def test_outside_use_reports_the_using_file
+    assert_equal 0, rubocop("child.rb").last
+    configure("Declscope/OutsideUse:\n  Enabled: true\nLayout/EmptyLines:\n  Enabled: true\n")
+    output, = rubocop("child.rb")
+    assert_match(/child\.rb:2:14: C: Declscope\/OutsideUse: \[boundary\] .*; declared in base\.rb$/, output)
+    assert_includes output, "  def call = token\n             ^^^^^\n"
+    output, = rubocop("--stdin", "child.rb", stdin: "# Unsaved\nclass Child < Base\n  def call = token\nend\n")
+    assert_includes output, "child.rb:3:14"
+    write("child.rb", "class Child < Base\n\n\n  def call = token\nend\n")
+    output, status = rubocop("-a", "child.rb")
+    assert_includes output, "child.rb:3:14: C: Declscope/OutsideUse"
+    assert_equal 1, status
+    write("base.rb", "class Base\n  def token = 1\nend\n")
+    assert_equal 0, rubocop("child.rb").last
+  end
+
   def test_unsaved_source_is_analyzed
     unsaved = "# Unsaved\nclass Base\n  private def token = 1\nend\n"
     output, = rubocop("--stdin", "base.rb", stdin: unsaved)

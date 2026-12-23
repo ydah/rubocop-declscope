@@ -1,3 +1,8 @@
+Declscope/OutsideUse:
+  Description: Report uses of declarations from namespaces their scope does not admit.
+  Enabled: false
+  VersionAdded: "0.1"
+
 Declscope/Overpublic:
   Description: Suggest private visibility for public methods without visible outside callers.
   Enabled: false

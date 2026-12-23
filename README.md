@@ -40,10 +40,17 @@ such as `# declscope:shared(descendants)`. Use `bundle exec declscope --fix --di
 `bundle exec declscope --fix` to apply them. Files that are not encoded in UTF-8
 are reported but not corrected.
 
+`Declscope/Scope` reports a boundary finding at the declaration. When you inspect
+only some files, such as in an editor or a pre-commit hook, enable
+`Declscope/OutsideUse` to report the use as well. It is off by default.
+A run with `-a` still lists uses whose declaration it corrected. The next run does not.
+
 `Declscope/Overpublic` suggests private visibility for public methods without
 visible callers outside their owner. It never edits code and is off by default.
 
 ```yaml
+Declscope/OutsideUse:
+  Enabled: true
 Declscope/Overpublic:
   Enabled: true
 ```

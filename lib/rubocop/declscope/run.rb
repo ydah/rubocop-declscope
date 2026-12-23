@@ -17,10 +17,14 @@ module RuboCop
         def read(relative, path) = (@contents ||= {})[path] = super
       end
 
-      # The declscope findings for one content of a file. The content is nil when the file was not analyzed.
-      State = Data.define(:content, :findings) do
+      # The declscope findings for one content of a file, and the uses in it that other files' findings
+      # are about. The content is nil when the file was not analyzed.
+      State = Data.define(:content, :findings, :uses) do
         def describes?(text) = content.nil? || content.encode(Encoding::UTF_8).gsub("\r\n", "\n") == text
       end
+
+      # One use that a boundary finding rejects, in the shape of a finding about the using file.
+      Use = Data.define(:line, :column, :rule, :message, :related, :edits)
 
       # Parsed files by root, reused by later runs of a long-lived process such as a language server.
       @parsed = Hash.new { |cache, root| cache[root] = {} }
@@ -78,8 +82,8 @@ module RuboCop
 
       # The state of a file whose text is the given one.
       # Without unsaved, a file whose text differs from the disk was corrected by this run.
-      def state(file, text, shrink: false, unsaved: false)
-        none = State.new(text, [])
+      def state(file, text, shrink: false, uses: false, unsaved: false)
+        none = State.new(text, [], [])
         return none unless (path = relative(file))
 
         unless unsaved
@@ -87,7 +91,7 @@ module RuboCop
           return saved if saved.describes?(text)
           # Edits that became possible only now are not verified yet.
           return corrected if corrected&.describes?(text) && corrected.findings.none? { |finding| finding.edits.any? }
-          return none if settled?(saved, text)
+          return none if uses ? saved.uses.empty? : settled?(saved, text)
         end
 
         analyze(shrink:, overlay: { path => encode(text) }).fetch(path, [none]).first
@@ -127,7 +131,7 @@ module RuboCop
       def digest(states)
         entries = states.sort.flat_map do |path, (saved)|
           saved.findings.map do |finding|
-            uses = finding.related.map { |use| use.values_at(:path, :line) }
+            uses = finding.related.map { |use| use.values_at(:path, :line, :column) }
             [path, anchor(saved.content, finding), finding.rule, finding.message, uses, finding.edits.map(&:text)]
           end
         end
@@ -149,14 +153,25 @@ module RuboCop
         warnings(project).each { |message| warn "rubocop-declscope: #{message}" if Run.warned.add?(message) }
         analysis = ::Declscope::Analysis.new(project, fixes: !shrink && :directives, shrink: shrink && :only)
         found = analysis.diagnostics
+        uses = uses_by_path(found)
         # Only the unsaved file can be corrected, and verifying edits analyzes the project once more.
         found = found.select { |finding| overlay.key?(finding.path) } unless overlay.empty?
         corrected = verify(analysis, found)
-        [[analysis.sources, found], corrected].compact.each_with_object({}) do |(sources, findings), states|
+        corrected << uses_by_path(corrected.last) if corrected
+        [[analysis.sources, found, uses], corrected].compact.each_with_object({}) do |(sources, findings, uses), states|
           contents = sources.to_h { |file| [file.path, file.content] }
           findings = reported(findings, project, shrink).group_by(&:path)
           (contents.keys | findings.keys).each do |path|
-            (states[path] ||= []) << State.new(contents[path], findings.fetch(path, []))
+            (states[path] ||= []) << State.new(contents[path], findings.fetch(path, []), uses.fetch(path, []))
+          end
+        end
+      end
+
+      def uses_by_path(findings)
+        findings.each_with_object({}) do |finding, uses|
+          finding.related.each do |use|
+            (uses[use[:path]] ||= []) << Use.new(use[:line], use[:column], finding.rule,
+                                                "#{finding.message}; declared in #{finding.path}", [], [])
           end
         end
       end

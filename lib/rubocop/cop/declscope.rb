@@ -5,17 +5,18 @@ module RuboCop
     module Declscope
       # Turns the declscope findings for a file into offenses.
       module Reporting
-        USES = 3
+        PLACES = 3
 
         def external_dependency_checksum = run.fingerprint(shrink: self.class::SHRINK)
 
         def on_new_investigation
           text = processed_source.buffer.source
           state = run.state(processed_source.file_path, text,
-                            shrink: self.class::SHRINK, unsaved: !@options[:stdin].nil?)
+                            shrink: self.class::SHRINK, uses: self.class::USES, unsaved: !@options[:stdin].nil?)
           content = state.content || text
+          findings = self.class::USES ? state.uses : state.findings
           # RuboCop keeps one offense per range, so findings about the same place share one.
-          state.findings.group_by { |finding| [finding.line, finding.column] }.each_value do |group|
+          findings.group_by { |finding| [finding.line, finding.column] }.each_value do |group|
             report(group, content)
           end
         end
@@ -39,8 +40,8 @@ module RuboCop
 
         def describe(finding)
           uses = finding.related.map { |use| "#{use[:path]}:#{use[:line]}" }.uniq
-          places = uses.first(USES).join(", ")
-          places += " and #{uses.size - USES} more" if uses.size > USES
+          places = uses.first(PLACES).join(", ")
+          places += " and #{uses.size - PLACES} more" if uses.size > PLACES
           "[#{finding.rule}] #{finding.message}#{"; used at #{places}" unless uses.empty?}"
         end
 
@@ -64,6 +65,7 @@ module RuboCop
         include Reporting
 
         SHRINK = false
+        USES = false
       end
 
       # Suggests private visibility for public methods without visible callers outside their owner.
@@ -71,6 +73,15 @@ module RuboCop
         include Reporting
 
         SHRINK = true
+        USES = false
+      end
+
+      # Reports the uses that Scope reports at the declaration, for runs that inspect only some files.
+      class OutsideUse < Base
+        include Reporting
+
+        SHRINK = false
+        USES = true
       end
     end
   end
