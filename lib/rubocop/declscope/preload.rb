@@ -21,7 +21,7 @@ module RuboCop
 
         config = @config_store.for_file(file)
         classes = mobilized_cop_classes(config)
-        cops = classes.select { |cop| cop <= Cop::Declscope::Reporting }
+        cops = classes.enabled(config).select { |cop| cop <= Cop::Declscope::Reporting }
         return if cops.empty?
 
         Run.store = cached_run? ? declscope_store : nil
@@ -29,7 +29,7 @@ module RuboCop
         unless @options[:autocorrect] || !cached_run?
           return if cached_result(file, Cop::Team.mobilize(classes, config, @options)).valid?
         end
-        cops.each { |cop| Run.for(@options).analyze(shrink: cop::SHRINK) }
+        cops.each { |cop| Run.for(@options).analyze(mode: cop::MODE) }
       end
 
       # RuboCop removes old files at this depth of its cache.

@@ -136,13 +136,13 @@ class CLITest < Minitest::Test
     File.delete(link)
   end
 
-  def test_a_syntax_error_affects_only_its_package
+  def test_a_syntax_error_affects_only_its_file
     write("base.rb", "class Base\n  # declscope:shared(pkg/user)\n  private def token = 1\n  private def other = 1\nend\n")
     write("child.rb", "class Child < Base\n  def call = other\nend\n")
     write("pkg/user.rb", "class User < Base\n  def call = token\nend\n")
     write("pkg/broken.rb", "class X; def\n")
     output, = rubocop
-    assert_includes output, "skipped a package with a syntax error: pkg/broken.rb"
+    assert_includes output, "left out a file with a syntax error: pkg/broken.rb"
     assert_includes output, "Base#other"
     refute_includes output, "does not exist"
     assert_includes output, "Lint/Syntax"
@@ -190,6 +190,15 @@ class CLITest < Minitest::Test
     assert_equal 1, output.scan("does not exist").size
   end
 
+  def test_unreferenced_is_opt_in
+    write("base.rb", "class Base\n  private def token = 1\n  private def forgotten_helper = 2\nend\n")
+    refute_includes rubocop.first, "Unreferenced"
+    configure("Declscope/Unreferenced:\n  Enabled: true\n")
+    output, = rubocop
+    assert_equal ["base.rb:3:15: C: Declscope/Unreferenced: [unreferenced] nothing refers to private method Base#forgotten_helper"],
+                 output.lines(chomp: true).grep(/Unreferenced/)
+  end
+
   def test_only_an_edit_that_changes_findings_invalidates_the_cached_results_of_other_files
     loaded = -> { rubocop("--debug").first.scan(/^Loading cache from (.+)$/).flatten.uniq }
     rubocop
@@ -202,9 +211,9 @@ class CLITest < Minitest::Test
     assert_equal 0, rubocop.last
   end
 
-  def test_a_skipped_package_is_reported_by_every_run
+  def test_a_skipped_file_is_reported_by_every_run
     write("pkg/broken.rb", "class X; def\n")
-    2.times { assert_includes rubocop.first, "skipped a package with a syntax error" }
+    2.times { assert_includes rubocop.first, "left out a file with a syntax error" }
   end
 
   def test_workers_share_one_analysis_and_cached_runs_need_none
@@ -213,6 +222,8 @@ class CLITest < Minitest::Test
     env = { "ANALYSIS_LOG" => log, "RUBYOPT" => "#{ENV['RUBYOPT']} -r#{File.join(@directory, 'tmp/probe.rb')}" }
     first, = rubocop(env:)
     assert_equal 1, File.readlines(log).uniq.size
+    # The oldest supported RuboCop also asks disabled cops for their cache keys.
+    assert_equal 1, File.readlines(log).size unless Gem.loaded_specs["rubocop"].version == Gem::Version.new("1.72.0")
     File.delete(log)
     second, = rubocop(env:)
     refute_path_exists log

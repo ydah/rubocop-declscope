@@ -7,12 +7,12 @@ module RuboCop
       module Reporting
         USERS = 3
 
-        def external_dependency_checksum = run.fingerprint(shrink: self.class::SHRINK)
+        def external_dependency_checksum = run.fingerprint(mode: self.class::MODE)
 
         def on_new_investigation
           text = processed_source.buffer.source
           state = run.state(processed_source.file_path, text,
-                            shrink: self.class::SHRINK, uses: self.class::USES, unsaved: !@options[:stdin].nil?)
+                            mode: self.class::MODE, uses: self.class::USES, unsaved: !@options[:stdin].nil?)
           content = state.content || text
           findings = self.class::USES ? state.uses : state.findings
           # RuboCop keeps one offense per range, so findings about the same place share one.
@@ -65,7 +65,7 @@ module RuboCop
         extend AutoCorrector
         include Reporting
 
-        SHRINK = false
+        MODE = :scope
         USES = false
       end
 
@@ -73,7 +73,15 @@ module RuboCop
       class Overpublic < Base
         include Reporting
 
-        SHRINK = true
+        MODE = :overpublic
+        USES = false
+      end
+
+      # Reports private methods and constants that nothing refers to.
+      class Unreferenced < Base
+        include Reporting
+
+        MODE = :unreferenced
         USES = false
       end
 
@@ -81,7 +89,7 @@ module RuboCop
       class OutsideUse < Base
         include Reporting
 
-        SHRINK = false
+        MODE = :scope
         USES = true
       end
     end

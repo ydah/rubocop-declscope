@@ -32,7 +32,7 @@ lockfile or runtime evidence in `tmp/declscope/` changed. After an edit, RuboCop
 reuses the cached results of the other files unless the project's findings changed.
 
 Editors and `rubocop --stdin` get findings for unsaved text, also in a new file.
-A package that contains a syntax error is skipped with a warning.
+A file that contains a syntax error is left out with a warning.
 
 Use `bundle exec rubocop -a --only Declscope/Scope` to insert or remove
 directives. A boundary fix inserts the narrowest scope that admits every use,
@@ -46,12 +46,15 @@ only some files, such as in an editor or a pre-commit hook, enable
 A run with `-a` still lists uses whose declaration it corrected. The next run does not.
 
 `Declscope/Overpublic` suggests private visibility for public methods without
-visible callers outside their owner. It never edits code and is off by default.
+visible callers outside their owner. `Declscope/Unreferenced` reports private
+methods and constants that nothing refers to. Both are off by default and never edit code.
 
 ```yaml
 Declscope/OutsideUse:
   Enabled: true
 Declscope/Overpublic:
+  Enabled: true
+Declscope/Unreferenced:
   Enabled: true
 ```
 

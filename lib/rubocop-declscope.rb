@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "declscope"
+require "declscope/workspace"
 require "fileutils"
 require "lint_roller"
 require "rubocop"

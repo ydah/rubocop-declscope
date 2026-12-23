@@ -12,3 +12,8 @@ Declscope/Scope:
   Description: Check Ruby namespace boundaries and directives across the project.
   Enabled: true
   VersionAdded: "0.1"
+
+Declscope/Unreferenced:
+  Description: Report private methods and constants that nothing refers to.
+  Enabled: false
+  VersionAdded: "0.1"
