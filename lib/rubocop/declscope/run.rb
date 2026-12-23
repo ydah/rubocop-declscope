@@ -6,9 +6,15 @@ module RuboCop
     class Run
       # Lists what the analysis reads without parsing it.
       class Inputs < ::Declscope::Project
+        def digest(path)
+          content = @contents&.[](path)
+          content ? Digest::SHA256.digest(content) : Digest::SHA256.file(path).digest
+        end
+
         private
 
         def collect = nil
+        def read(relative, path) = (@contents ||= {})[path] = super
       end
 
       # The declscope findings for one content of a file. The content is nil when the file was not analyzed.
@@ -43,9 +49,9 @@ module RuboCop
           # Lockfiles choose knowledge packs, and evidence files refine the index.
           extra = ["Gemfile.lock", "gems.locked", ::Declscope::Evidence::SNAPSHOT, ::Declscope::Evidence::TRACE]
                   .map { |name| File.join(@root, name) }.select { |path| File.file?(path) }
-          inputs = Inputs.new(root: @root, cache: Run.parsed[@root]).paths.sort + extra
-          inputs.each_with_object(Digest::SHA256.new) do |path, digest|
-            digest << path << "\0" << Digest::SHA256.file(path).digest
+          inputs = Inputs.new(root: @root, cache: Run.parsed[@root])
+          (inputs.paths.sort + extra).each_with_object(Digest::SHA256.new) do |path, digest|
+            digest << path << "\0" << inputs.digest(path)
           end.hexdigest
         end
       end
