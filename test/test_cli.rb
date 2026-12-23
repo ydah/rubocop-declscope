@@ -79,6 +79,24 @@ class CLITest < Minitest::Test
     assert_equal 1, status
   end
 
+  def test_autocorrection_does_not_read_files_that_other_workers_rewrite
+    configure("Style/StringLiterals:\n  Enabled: true\n")
+    write("base.rb", "class Base\n  def run; end; private def token = 1\n  NAME = \"a\"\nend\n")
+    write("tmp/probe.rb", <<~RUBY)
+      require "rubocop"
+      RuboCop::Cop::Style::StringLiterals.prepend(Module.new do
+        def on_new_investigation
+          super
+          File.write("child.rb", "class Child < Base; end")
+        end
+      end)
+    RUBY
+    output, status = rubocop("-a", "base.rb", env: { "RUBYOPT" => "#{ENV['RUBYOPT']} -r#{File.join(@directory, 'tmp/probe.rb')}" })
+    assert_includes read("base.rb"), "NAME = 'a'"
+    assert_includes output, "[boundary]"
+    assert_equal 1, status
+  end
+
   def test_autocorrection_converges
     assert_equal 0, rubocop("-a").last
     assert_equal "class Base\n  # declscope:shared(descendants)\n  private def token = 1\nend\n", read("base.rb")

@@ -19,6 +19,21 @@ module RuboCop
 
       # Also finds unsaved files that are not on disk yet.
       class Project < ::Declscope::Project
+        # The same project with other contents by path, without a look at the disk. A file whose content
+        # has a syntax error is left out.
+        def with(contents)
+          sources = self.sources.filter_map do |file|
+            contents.key?(file.path) ? file.with_content(contents[file.path]) : file
+          rescue ::Declscope::Error
+            nil
+          end
+          dup.tap { |copy| copy.sources = sources }
+        end
+
+        protected
+
+        attr_writer :sources
+
         private
 
         def each_source_path(dir, ...)
@@ -49,12 +64,15 @@ module RuboCop
       @parsed = Hash.new { |cache, root| cache[root] = {} }
       @workspaces = Hash.new { |cache, root| cache[root] = ::Declscope::Workspace.new(root:) }
       @results = {}
+      @saved = []
       @warned = Set.new
 
       class << self
         attr_reader :parsed, :workspaces, :results, :warned
         # The directory that keeps fingerprints between processes, or nil without RuboCop's cache.
         attr_accessor :store
+        # The project on disk as last read, after what identifies it.
+        attr_accessor :saved
 
         # The code that a stored fingerprint depends on. Unreferenced also reads the standard library.
         def code
@@ -119,28 +137,41 @@ module RuboCop
           end
         end
 
-        analyze(mode:, overlay: { path => encode(text) }).fetch(path, none)
+        analyze(mode:, contents: { path => encode(text) }, unsaved:).fetch(path, none)
       end
 
-      # The state of each file by project-relative path.
-      def analyze(mode: :scope, overlay: {})
-        key = [@root, checksum, overlay]
-        slot = [mode, overlay.empty?]
+      # The state of each file by project-relative path. Contents replace those of the files on disk.
+      def analyze(mode: :scope, contents: {}, unsaved: false)
+        key = [@root, checksum, contents]
+        slot = [mode, contents.empty?]
         return Run.results[slot].last if Run.results[slot]&.first == key
 
-        result = guard { build(mode, overlay) }
+        result = guard { build(mode, contents, unsaved ? read(contents) : project.with(contents)) }
         Run.results[slot] = [key, result]
         result
       end
 
       private
 
+      # The project as this run found it. Parallel workers rewrite files while others analyze, so a
+      # correcting run must not read it again.
+      def project
+        key = [@root, checksum]
+        Run.saved = [key, guard { read({}) }] unless Run.saved.first == key
+        Run.saved.last
+      end
+
+      def read(overlay)
+        Project.new(root: @root, cache: Run.parsed[@root], overlay:, allow_errors: true)
+      end
+
       # The states after every edit, which most corrected files match, so one analysis serves them all.
       def corrected(mode)
         @corrected ||= {}
         @corrected[mode] ||= guard do
           changes = ::Declscope::Fix.changes(analyze(mode:).each_value.flat_map(&:findings))
-          build(mode, changes.transform_keys(&:path))
+          contents = changes.transform_keys(&:path)
+          build(mode, contents, project.with(contents))
         end
       end
 
@@ -197,23 +228,22 @@ module RuboCop
         [text, lines.first(line - 1).count(text), column]
       end
 
-      def build(mode, overlay)
+      def build(mode, contents, project)
         options, rules = MODES.fetch(mode)
-        project = Project.new(root: @root, cache: Run.parsed[@root], overlay:, allow_errors: true)
         warnings(project).each { |message| warn "rubocop-declscope: #{message}" if Run.warned.add?(message) }
         analysis = Run.workspaces[@root].analyze(project, **options)
         # A directive may name a namespace that only a skipped file defines.
         rules -= [::Declscope::Rule::DIRECTIVE] if project.skipped.any?
         findings = analysis.diagnostics.select { |finding| rules.include?(finding.rule) }
         uses = uses_by_path(findings)
-        # Only the unsaved file can be corrected.
-        findings = findings.select { |finding| overlay.key?(finding.path) } unless overlay.empty?
+        # Only the files with other contents can be corrected.
+        findings = findings.select { |finding| contents.key?(finding.path) } unless contents.empty?
         analysis.verify(findings)
 
-        contents = project.sources.to_h { |file| [file.path, file.content] }
+        texts = project.sources.to_h { |file| [file.path, file.content] }
         findings = findings.group_by(&:path)
-        (contents.keys | findings.keys).to_h do |path|
-          [path, State.new(contents[path], findings.fetch(path, []), uses.fetch(path, []))]
+        (texts.keys | findings.keys).to_h do |path|
+          [path, State.new(texts[path], findings.fetch(path, []), uses.fetch(path, []))]
         end
       end
 
