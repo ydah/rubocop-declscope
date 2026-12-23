@@ -31,8 +31,8 @@ The analysis is skipped when no Ruby file, template, configuration, baseline,
 lockfile or runtime evidence in `tmp/declscope/` changed. After an edit, RuboCop
 reuses the cached results of the other files unless the project's findings changed.
 
-Editors and `rubocop --stdin` get findings for the unsaved text of a file that
-exists on disk. A package that contains a syntax error is skipped with a warning.
+Editors and `rubocop --stdin` get findings for unsaved text, also in a new file.
+A package that contains a syntax error is skipped with a warning.
 
 Use `bundle exec rubocop -a --only Declscope/Scope` to insert or remove
 directives. A boundary fix inserts the narrowest scope that admits every use,

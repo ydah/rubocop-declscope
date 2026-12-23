@@ -120,6 +120,14 @@ class CLITest < Minitest::Test
     assert_equal 0, rubocop("--stdin", "child.rb", stdin: "class Child < Base\nend\n").last
   end
 
+  def test_a_new_unsaved_file_is_analyzed
+    configure("Declscope/OutsideUse:\n  Enabled: true\n")
+    source = "class Other < Base\n  def call = token\nend\n"
+    assert_includes rubocop("--stdin", "other.rb", stdin: source).first, "other.rb:2:14"
+    assert_equal 0, rubocop("--stdin", "vendor/other.rb", stdin: source).last
+    assert_equal 0, rubocop("--stdin", "other.txt", stdin: source).last
+  end
+
   def test_files_reached_through_a_symlink_are_reported
     link = "#{@directory}-link"
     File.symlink(@directory, link)

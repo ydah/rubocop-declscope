@@ -17,6 +17,19 @@ module RuboCop
         def read(relative, path) = (@contents ||= {})[path] = super
       end
 
+      # Also finds unsaved files that are not on disk yet.
+      class Project < ::Declscope::Project
+        private
+
+        def each_source_path(dir, ...)
+          super
+          @overlay.each_key do |relative|
+            path = File.join(root, relative)
+            yield path, false if File.dirname(path) == dir && !File.exist?(path) && RUBY_FILES.include?(File.extname(path))
+          end
+        end
+      end
+
       # The declscope findings for one content of a file, and the uses in it that other files' findings
       # are about. The content is nil when the file was not analyzed.
       State = Data.define(:content, :findings, :uses) do
@@ -150,7 +163,7 @@ module RuboCop
       end
 
       def build(shrink, overlay)
-        project = ::Declscope::Project.new(root: @root, cache: Run.parsed[@root], overlay:, allow_errors: true)
+        project = Project.new(root: @root, cache: Run.parsed[@root], overlay:, allow_errors: true)
         warnings(project).each { |message| warn "rubocop-declscope: #{message}" if Run.warned.add?(message) }
         analysis = ::Declscope::Analysis.new(project, fixes: !shrink && :directives, shrink: shrink && :only)
         found = analysis.diagnostics
