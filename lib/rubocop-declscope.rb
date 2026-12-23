@@ -3,6 +3,7 @@
 require "declscope"
 require "lint_roller"
 require "rubocop"
+require_relative "rubocop/declscope/version"
 require_relative "rubocop/declscope/run"
 require_relative "rubocop/declscope/preload"
 require_relative "rubocop/cop/declscope"
@@ -11,7 +12,7 @@ module RuboCop
   module Declscope
     class Plugin < LintRoller::Plugin
       def about
-        LintRoller::About.new(name: "rubocop-declscope", version: "0.1.0",
+        LintRoller::About.new(name: "rubocop-declscope", version: VERSION,
                               homepage: "https://github.com/ydah/rubocop-declscope",
                               description: "Report declscope diagnostics in RuboCop")
       end

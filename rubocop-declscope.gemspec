@@ -1,8 +1,10 @@
 # frozen_string_literal: true
 
+require_relative "lib/rubocop/declscope/version"
+
 Gem::Specification.new do |spec|
   spec.name = "rubocop-declscope"
-  spec.version = "0.1.0"
+  spec.version = RuboCop::Declscope::VERSION
   spec.authors = ["Yudai Takada"]
   spec.summary = "Report declscope diagnostics in RuboCop"
   spec.homepage = "https://github.com/ydah/rubocop-declscope"
