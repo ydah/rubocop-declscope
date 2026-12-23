@@ -26,10 +26,10 @@ Run `bundle exec rubocop --only Declscope/Scope` from your project root.
 The cop uses declscope's project configuration and baseline. An offense lists
 up to three places that use the declaration.
 
-The project is analyzed once per run, before RuboCop starts its workers.
-Changes to Ruby files, templates, configuration, baselines, the lockfile and
-runtime evidence in `tmp/declscope/` invalidate RuboCop's cached results.
-A run without such changes reuses them and skips the analysis.
+The project is analyzed at most once per run, before RuboCop starts its workers.
+The analysis is skipped when no Ruby file, template, configuration, baseline,
+lockfile or runtime evidence in `tmp/declscope/` changed. After an edit, RuboCop
+reuses the cached results of the other files unless the project's findings changed.
 
 Editors and `rubocop --stdin` get findings for the unsaved text of a file that
 exists on disk. A package that contains a syntax error is skipped with a warning.

@@ -7,7 +7,7 @@ module RuboCop
       module Reporting
         USES = 3
 
-        def external_dependency_checksum = run.checksum
+        def external_dependency_checksum = run.fingerprint(shrink: self.class::SHRINK)
 
         def on_new_investigation
           text = processed_source.buffer.source

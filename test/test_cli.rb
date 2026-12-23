@@ -166,6 +166,23 @@ class CLITest < Minitest::Test
     assert_equal 1, output.scan("does not exist").size
   end
 
+  def test_only_an_edit_that_changes_findings_invalidates_the_cached_results_of_other_files
+    loaded = -> { rubocop("--debug").first.scan(/^Loading cache from (.+)$/).flatten.uniq }
+    rubocop
+    before = loaded.call
+    assert_equal 3, before.size
+    write("child.rb", "class Child < Base\n  def call = token\nend\n# Edited\n")
+    assert_equal 2, (loaded.call & before).size
+    write("child.rb", "class Child < Base\nend\n")
+    assert_empty loaded.call & before
+    assert_equal 0, rubocop.last
+  end
+
+  def test_a_skipped_package_is_reported_by_every_run
+    write("pkg/broken.rb", "class X; def\n")
+    2.times { assert_includes rubocop.first, "skipped a package with a syntax error" }
+  end
+
   def test_workers_share_one_analysis_and_cached_runs_need_none
     write("tmp/probe.rb", PROBE)
     log = File.join(@directory, "tmp/analyses")

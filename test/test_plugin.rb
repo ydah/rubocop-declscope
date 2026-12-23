@@ -51,14 +51,14 @@ class PluginTest < Minitest::Test
   end
 
   def test_checksum_covers_the_entire_project
-    checksum = COP.new.external_dependency_checksum
+    checksum = RuboCop::Declscope::Run.new.checksum
     { "child.rb" => "class Child; end", ".declscope.yaml" => "rules: { boundary: off }",
       ".declscope-baseline.yaml" => "packages: {}", "page.erb" => "<%= token %>",
       "Gemfile.lock" => "GEM\n  specs:\n    rails (7.0.0)\n",
       "tmp/declscope/trace.json" => '{"version":1,"files":{},"calls":[]}' }.each do |path, text|
       FileUtils.mkdir_p(File.dirname(path))
       File.write(path, text)
-      updated = COP.new.external_dependency_checksum
+      updated = RuboCop::Declscope::Run.new.checksum
       refute_equal checksum, updated, path
       checksum = updated
     end

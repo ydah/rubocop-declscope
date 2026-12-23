@@ -24,11 +24,17 @@ module RuboCop
         cops = classes.select { |cop| cop <= Cop::Declscope::Reporting }
         return if cops.empty?
 
-        # Every file's cached result depends on the same checksum, so the first one stands for all.
+        Run.store = cached_run? ? declscope_store : nil
+        # Every file's cached result depends on the same fingerprint, so the first one stands for all.
         unless @options[:autocorrect] || !cached_run?
           return if cached_result(file, Cop::Team.mobilize(classes, config, @options)).valid?
         end
         cops.each { |cop| Run.for(@options).analyze(shrink: cop::SHRINK) }
+      end
+
+      # RuboCop removes old files at this depth of its cache.
+      def declscope_store
+        File.join(ResultCache.cache_root(@config_store, @options[:cache_root]), "declscope", "fingerprints")
       end
     end
 

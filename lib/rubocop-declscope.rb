@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "declscope"
+require "fileutils"
 require "lint_roller"
 require "rubocop"
 require_relative "rubocop/declscope/version"

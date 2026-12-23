@@ -29,6 +29,16 @@ module RuboCop
 
       class << self
         attr_reader :parsed, :results, :warned
+        # The directory that keeps fingerprints between processes, or nil without RuboCop's cache.
+        attr_accessor :store
+
+        # The code that a stored fingerprint depends on.
+        def code
+          @code ||= begin
+            files = $LOADED_FEATURES.grep(/declscope.*\.rb\z/).select { |path| File.file?(path) }.sort
+            Digest::SHA256.hexdigest(files.map { |path| Digest::SHA256.file(path).hexdigest }.join)
+          end
+        end
 
         # RuboCop shares the options object across files but creates fresh cops.
         def for(options)
@@ -53,6 +63,16 @@ module RuboCop
           (inputs.paths.sort + extra).each_with_object(Digest::SHA256.new) do |path, digest|
             digest << path << "\0" << inputs.digest(path)
           end.hexdigest
+        end
+      end
+
+      # Identifies the findings of the whole project. RuboCop keeps its cached results while it stays
+      # the same, so an edit that changes no finding costs only the edited file.
+      def fingerprint(shrink: false)
+        @fingerprints ||= {}
+        @fingerprints[shrink] ||= begin
+          path = Run.store && File.join(Run.store, Digest::SHA256.hexdigest("#{Run.code} #{checksum} #{shrink}"))
+          recall(path) || digest(analyze(shrink:)).tap { |value| remember(path, value) }
         end
       end
 
@@ -85,6 +105,44 @@ module RuboCop
       end
 
       private
+
+      def recall(path)
+        value = File.read(path) if path && File.file?(path)
+        value if value&.match?(/\A\h{64}\z/)
+      rescue SystemCallError
+        nil
+      end
+
+      # A warning is repeated only by an analysis, so a project with warnings is analyzed every time.
+      def remember(path, value)
+        return if path.nil? || Run.warned.any?
+
+        FileUtils.mkdir_p(File.dirname(path))
+        File.write("#{path}.#{Process.pid}", value)
+        File.rename("#{path}.#{Process.pid}", path)
+      rescue SystemCallError
+        nil
+      end
+
+      def digest(states)
+        entries = states.sort.flat_map do |path, (saved)|
+          saved.findings.map do |finding|
+            uses = finding.related.map { |use| use.values_at(:path, :line) }
+            [path, anchor(saved.content, finding), finding.rule, finding.message, uses, finding.edits.map(&:text)]
+          end
+        end
+        Digest::SHA256.hexdigest(entries.inspect)
+      end
+
+      # Locates a finding by the text of its line, because RuboCop inspects a file again when its own
+      # lines move. The count tells equal lines apart.
+      def anchor(content, finding)
+        return [finding.line, finding.column] unless content
+
+        lines = content.b.lines
+        text = lines[finding.line - 1]
+        [text, lines.first(finding.line - 1).count(text), finding.column]
+      end
 
       def build(shrink, overlay)
         project = ::Declscope::Project.new(root: @root, cache: Run.parsed[@root], overlay:, allow_errors: true)
