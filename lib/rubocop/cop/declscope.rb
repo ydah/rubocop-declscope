@@ -1,0 +1,76 @@
+# frozen_string_literal: true
+
+module RuboCop
+  module Cop
+    module Declscope
+      # Turns the declscope findings for a file into offenses.
+      module Reporting
+        USES = 3
+
+        def external_dependency_checksum = run.checksum
+
+        def on_new_investigation
+          text = processed_source.buffer.source
+          findings, content = run.findings(processed_source.file_path, text,
+                                           shrink: self.class::SHRINK, unsaved: !@options[:stdin].nil?)
+          # RuboCop keeps one offense per range, so findings about the same place share one.
+          findings.group_by { |finding| [finding.line, finding.column] }.each_value do |group|
+            report(group, content)
+          end
+        end
+
+        private
+
+        def run = RuboCop::Declscope::Run.for(@options)
+
+        def report(group, content)
+          range = highlight(group.first, content)
+          message = group.map { |finding| describe(finding) }.join(" ")
+          # RuboCop writes corrected files in UTF-8, which would corrupt any other encoding.
+          edit = group.flat_map(&:edits).first if [Encoding::UTF_8, Encoding::US_ASCII].include?(content.encoding)
+          return add_offense(range, message:) unless edit
+
+          add_offense(range, message:) do |corrector|
+            corrector.replace(range_at(position(content, edit.start), position(content, edit.finish)),
+                              edit.text.gsub("\r\n", "\n"))
+          end
+        end
+
+        def describe(finding)
+          uses = finding.related.map { |use| "#{use[:path]}:#{use[:line]}" }.uniq
+          places = uses.first(USES).join(", ")
+          places += " and #{uses.size - USES} more" if uses.size > USES
+          "[#{finding.rule}] #{finding.message}#{"; used at #{places}" unless uses.empty?}"
+        end
+
+        # The declared name or the directive at the finding.
+        def highlight(finding, content)
+          line = processed_source.buffer.line_range(finding.line)
+          column = content.lines.fetch(finding.line - 1, "").byteslice(0, finding.column - 1).length
+          name = line.source[column..].to_s[/\A(?:#.*\S|[@$]*[[:word:]]+[!?]?)/]
+          start = line.begin_pos + column
+          range_at(start, [start + (name || " ").length, line.end_pos].min)
+        end
+
+        def position(content, offset) = content.byteslice(0, offset).gsub("\r\n", "\n").length
+
+        def range_at(first, last) = Parser::Source::Range.new(processed_source.buffer, first, last)
+      end
+
+      # Checks namespace boundaries, names and directives.
+      class Scope < Base
+        extend AutoCorrector
+        include Reporting
+
+        SHRINK = false
+      end
+
+      # Suggests private visibility for public methods without visible callers outside their owner.
+      class Overpublic < Base
+        include Reporting
+
+        SHRINK = true
+      end
+    end
+  end
+end

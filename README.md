@@ -23,20 +23,35 @@ plugins:
 ## Usage
 
 Run `bundle exec rubocop --only Declscope/Scope` from your project root.
-The cop uses declscope's project configuration and baseline to check saved files
-once per worker. Changes to Ruby files, templates, configuration, baselines,
-the lockfile and runtime evidence in `tmp/declscope/` invalidate RuboCop's
-cached results. Files with unsaved edits or changes from
-other autocorrections are skipped until the next run.
+The cop uses declscope's project configuration and baseline. An offense lists
+up to three places that use the declaration.
+
+The project is analyzed once per run, before RuboCop starts its workers.
+Changes to Ruby files, templates, configuration, baselines, the lockfile and
+runtime evidence in `tmp/declscope/` invalidate RuboCop's cached results.
+A run without such changes reuses them and skips the analysis.
+
+Editors and `rubocop --stdin` get findings for the unsaved text of a file that
+exists on disk. A package that contains a syntax error is skipped with a warning.
 
 Use `bundle exec rubocop -a --only Declscope/Scope` to insert or remove
 directives. A boundary fix inserts the narrowest scope that admits every use,
 such as `# declscope:shared(descendants)`. Use `bundle exec declscope --fix --diff` to preview renames and
-`bundle exec declscope --fix` to apply them.
+`bundle exec declscope --fix` to apply them. Files that are not encoded in UTF-8
+are reported but not corrected.
+
+`Declscope/Overpublic` suggests private visibility for public methods without
+visible callers outside their owner. It never edits code and is off by default.
+
+```yaml
+Declscope/Overpublic:
+  Enabled: true
+```
 
 ## Development
 
-Run `bundle install`, then `bundle exec rake`. Build the plugin with
+Run `bundle install`, then `bundle exec rake`. Set
+`BUNDLE_GEMFILE=gemfiles/rubocop_min.gemfile` to test the oldest supported RuboCop. Build the plugin with
 `gem build rubocop-declscope.gemspec`.
 
 The release workflow checks the `vX.Y.Z` tag against the gemspec and runs the

@@ -1,0 +1,163 @@
+# frozen_string_literal: true
+
+require "minitest/autorun"
+require "open3"
+require "tmpdir"
+require "fileutils"
+
+# Runs the rubocop executable, because caching, workers and error reports are RuboCop's own.
+class CLITest < Minitest::Test
+  # Logs the process that runs each analysis.
+  PROBE = <<~RUBY
+    require "declscope"
+    Declscope::Analysis.prepend(Module.new do
+      def initialize(...)
+        File.write(ENV.fetch("ANALYSIS_LOG"), "\#{Process.pid}\\n", mode: "a")
+        super
+      end
+    end)
+  RUBY
+
+  def setup
+    @directory = File.realpath(Dir.mktmpdir)
+    write("Gemfile", "")
+    configure
+    write("base.rb", "class Base\n  private def token = 1\nend\n")
+    write("child.rb", "class Child < Base\n  def call = token\nend\n")
+  end
+
+  def teardown = FileUtils.remove_entry(@directory)
+
+  def write(path, text)
+    path = File.join(@directory, path)
+    FileUtils.mkdir_p(File.dirname(path))
+    File.binwrite(path, text)
+  end
+
+  def read(path) = File.read(File.join(@directory, path))
+
+  def configure(extra = "")
+    write(".rubocop.yml", <<~YAML + extra)
+      plugins: rubocop-declscope
+      AllCops:
+        DisabledByDefault: true
+        SuggestExtensions: false
+        TargetRubyVersion: 3.3
+      Declscope/Scope:
+        Enabled: true
+    YAML
+  end
+
+  def rubocop(*arguments, stdin: "", chdir: @directory, env: {})
+    env = { "RUBOCOP_CACHE_ROOT" => File.join(@directory, "tmp/cache"), "PARALLEL_PROCESSOR_COUNT" => "2" }.merge(env)
+    output, status = Open3.capture2e(env, "rubocop", *arguments, stdin_data: stdin, chdir:)
+    [output, status.exitstatus]
+  end
+
+  def test_reports_where_a_declaration_is_used
+    (1..4).each { |i| write("use#{i}.rb", "class Use#{i} < Base\n  def call = token\nend\n") }
+    output, status = rubocop
+    assert_equal 1, status
+    assert_includes output, "used at child.rb:2, use1.rb:2, use2.rb:2 and 2 more"
+    assert_includes output, "  private def token = 1\n              ^^^^^\n"
+  end
+
+  def test_findings_about_one_declaration_are_all_reported
+    write(".declscope.yaml", "rules: { naming: { qualify: always } }")
+    write("other.rb", "class Base\n  private def helper = 1\nend\n")
+    write("child.rb", "class Child < Base\n  def call = helper\nend\n")
+    output, = rubocop("other.rb")
+    assert_match(/\[boundary\].*\[qualify\]/, output)
+  end
+
+  def test_autocorrection_keeps_reporting_what_it_cannot_correct
+    configure("Style/StringLiterals:\n  Enabled: true\n")
+    write("base.rb", "class Base\n  def run; end; private def token = 1\n  NAME = \"a\"\nend\n")
+    output, status = rubocop("-a")
+    assert_includes read("base.rb"), "NAME = 'a'"
+    assert_includes output, "[boundary]"
+    assert_equal 1, status
+  end
+
+  def test_autocorrection_converges
+    assert_equal 0, rubocop("-a").last
+    assert_equal "class Base\n  # declscope:shared(descendants)\n  private def token = 1\nend\n", read("base.rb")
+    assert_equal 0, rubocop.last
+  end
+
+  def test_unsaved_source_is_analyzed
+    unsaved = "# Unsaved\nclass Base\n  private def token = 1\nend\n"
+    output, = rubocop("--stdin", "base.rb", stdin: unsaved)
+    assert_includes output, "base.rb:3:15"
+    output, = rubocop("-a", "--stdin", "base.rb", stdin: unsaved)
+    assert output.end_with?("# Unsaved\nclass Base\n  # declscope:shared(descendants)\n  private def token = 1\nend\n"), output
+    assert_equal 0, rubocop("--stdin", "child.rb", stdin: "class Child < Base\nend\n").last
+  end
+
+  def test_files_reached_through_a_symlink_are_reported
+    link = "#{@directory}-link"
+    File.symlink(@directory, link)
+    assert_includes rubocop(File.join(link, "base.rb"), chdir: link).first, "[boundary]"
+  ensure
+    File.delete(link)
+  end
+
+  def test_a_syntax_error_affects_only_its_package
+    write("base.rb", "class Base\n  # declscope:shared(pkg/user)\n  private def token = 1\n  private def other = 1\nend\n")
+    write("child.rb", "class Child < Base\n  def call = other\nend\n")
+    write("pkg/user.rb", "class User < Base\n  def call = token\nend\n")
+    write("pkg/broken.rb", "class X; def\n")
+    output, = rubocop
+    assert_includes output, "skipped a package with a syntax error: pkg/broken.rb"
+    assert_includes output, "Base#other"
+    refute_includes output, "does not exist"
+    assert_includes output, "Lint/Syntax"
+  end
+
+  def test_an_invalid_configuration_is_reported_once
+    write(".declscope.yaml", "rulez: 1")
+    [[], ["--cache", "false"]].each do |arguments|
+      output, status = rubocop(*arguments)
+      assert_equal 2, status
+      assert_equal 1, output.scan("unknown key rulez").size
+      refute_includes output, "bugs"
+    end
+  end
+
+  def test_filter_findings_are_reported
+    write("sub/s.rb", "class S; end\n")
+    write(".declscope.yaml", "filter: { only: [sub/none.rb] }")
+    write("sub/.declscope.yaml", "filter: { only: [s.rb] }")
+    assert_includes rubocop.first, "[filter]"
+  end
+
+  def test_files_in_other_encodings_are_reported_but_not_rewritten
+    source = "# encoding: euc-jp\n# \xC6\xFC\nclass Base\n  private def token = 1\nend\n".b
+    write("base.rb", source)
+    output, = rubocop("-a")
+    assert_includes output, "[boundary]"
+    assert_equal source, File.binread(File.join(@directory, "base.rb"))
+  end
+
+  def test_overpublic_is_opt_in
+    write("base.rb", "# declscope:shared(nowhere)\nclass Base\n  def run = helper\n  def helper = 1\nend\n")
+    write("child.rb", "Base.new.run\n")
+    refute_includes rubocop.first, "Overpublic"
+    configure("Declscope/Overpublic:\n  Enabled: true\n")
+    output, = rubocop
+    assert_match(/Declscope\/Overpublic: \[overpublic\] method Base#helper/, output)
+    assert_equal 1, output.scan("does not exist").size
+  end
+
+  def test_workers_share_one_analysis_and_cached_runs_need_none
+    write("tmp/probe.rb", PROBE)
+    log = File.join(@directory, "tmp/analyses")
+    env = { "ANALYSIS_LOG" => log, "RUBYOPT" => "#{ENV['RUBYOPT']} -r#{File.join(@directory, 'tmp/probe.rb')}" }
+    first, = rubocop(env:)
+    assert_equal 1, File.readlines(log).uniq.size
+    File.delete(log)
+    second, = rubocop(env:)
+    refute_path_exists log
+    assert_equal first.lines.last, second.lines.last
+  end
+end

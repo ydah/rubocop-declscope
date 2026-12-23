@@ -1,3 +1,8 @@
+Declscope/Overpublic:
+  Description: Suggest private visibility for public methods without visible outside callers.
+  Enabled: false
+  VersionAdded: "0.1"
+
 Declscope/Scope:
   Description: Check Ruby namespace boundaries and directives across the project.
   Enabled: true
