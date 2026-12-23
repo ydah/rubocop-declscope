@@ -23,8 +23,8 @@ plugins:
 ## Usage
 
 Run `bundle exec rubocop --only Declscope/Scope` from your project root.
-The cop uses declscope's project configuration and baseline. An offense lists
-up to three places that use the declaration.
+The cop uses declscope's project configuration and baseline. An offense names
+up to three files that use the declaration.
 
 The project is analyzed at most once per run, before RuboCop starts its workers.
 The analysis is skipped when no Ruby file, template, configuration, baseline,

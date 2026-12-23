@@ -5,7 +5,7 @@ module RuboCop
     module Declscope
       # Turns the declscope findings for a file into offenses.
       module Reporting
-        PLACES = 3
+        USERS = 3
 
         def external_dependency_checksum = run.fingerprint(shrink: self.class::SHRINK)
 
@@ -39,10 +39,11 @@ module RuboCop
         end
 
         def describe(finding)
-          uses = finding.related.map { |use| "#{use[:path]}:#{use[:line]}" }.uniq
-          places = uses.first(PLACES).join(", ")
-          places += " and #{uses.size - PLACES} more" if uses.size > PLACES
-          "[#{finding.rule}] #{finding.message}#{"; used at #{places}" unless uses.empty?}"
+          # Line numbers would change the message, and so the cached results, with every edit of a user.
+          paths = finding.related.map { |use| use[:path] }.uniq
+          users = paths.first(USERS).join(", ")
+          users += " and #{paths.size - USERS} more" if paths.size > USERS
+          "[#{finding.rule}] #{finding.message}#{"; used in #{users}" unless paths.empty?}"
         end
 
         # The declared name or the directive at the finding.

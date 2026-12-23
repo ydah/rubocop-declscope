@@ -58,7 +58,7 @@ class CLITest < Minitest::Test
     (1..4).each { |i| write("use#{i}.rb", "class Use#{i} < Base\n  def call = token\nend\n") }
     output, status = rubocop
     assert_equal 1, status
-    assert_includes output, "used at child.rb:2, use1.rb:2, use2.rb:2 and 2 more"
+    assert_includes output, "used in child.rb, use1.rb, use2.rb and 2 more"
     assert_includes output, "  private def token = 1\n              ^^^^^\n"
   end
 
@@ -187,7 +187,7 @@ class CLITest < Minitest::Test
     rubocop
     before = loaded.call
     assert_equal 3, before.size
-    write("child.rb", "class Child < Base\n  def call = token\nend\n# Edited\n")
+    write("child.rb", "# Edited\nclass Child < Base\n  def call = token\nend\n")
     assert_equal 2, (loaded.call & before).size
     write("child.rb", "class Child < Base\nend\n")
     assert_empty loaded.call & before

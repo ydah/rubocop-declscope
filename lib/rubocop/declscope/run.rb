@@ -129,23 +129,24 @@ module RuboCop
       end
 
       def digest(states)
+        lines = Hash.new { |cache, path| cache[path] = states[path]&.first&.content&.b&.lines }
         entries = states.sort.flat_map do |path, (saved)|
           saved.findings.map do |finding|
-            uses = finding.related.map { |use| use.values_at(:path, :line, :column) }
-            [path, anchor(saved.content, finding), finding.rule, finding.message, uses, finding.edits.map(&:text)]
+            uses = finding.related.map { |use| [use[:path], anchor(lines[use[:path]], use[:line], use[:column])] }
+            [path, anchor(lines[path], finding.line, finding.column), finding.rule, finding.message, uses,
+             finding.edits.map(&:text)]
           end
         end
         Digest::SHA256.hexdigest(entries.inspect)
       end
 
-      # Locates a finding by the text of its line, because RuboCop inspects a file again when its own
-      # lines move. The count tells equal lines apart.
-      def anchor(content, finding)
-        return [finding.line, finding.column] unless content
+      # Locates a finding or a use by the text of its line, because RuboCop inspects a file again when
+      # its own lines move. The count tells equal lines apart.
+      def anchor(lines, line, column)
+        return [line, column] unless lines
 
-        lines = content.b.lines
-        text = lines[finding.line - 1]
-        [text, lines.first(finding.line - 1).count(text), finding.column]
+        text = lines[line - 1]
+        [text, lines.first(line - 1).count(text), column]
       end
 
       def build(shrink, overlay)
