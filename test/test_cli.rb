@@ -124,6 +124,13 @@ class CLITest < Minitest::Test
     assert_includes output, "Lint/Syntax"
   end
 
+  def test_a_gem_version_that_a_pack_does_not_cover_is_reported_once
+    write("Gemfile.lock", "GEM\n  specs:\n    rails (3.0.0)\n")
+    output, status = rubocop
+    assert_equal 1, output.scan("pack rails expects rails").size
+    assert_equal 1, status
+  end
+
   def test_an_invalid_configuration_is_reported_once
     write(".declscope.yaml", "rulez: 1")
     [[], ["--cache", "false"]].each do |arguments|

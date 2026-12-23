@@ -82,9 +82,7 @@ module RuboCop
 
       def build(shrink, overlay)
         project = ::Declscope::Project.new(root: @root, cache: Run.parsed[@root], overlay:, allow_errors: true)
-        project.failures.each_value do |message|
-          warn "rubocop-declscope: skipped a package with a syntax error: #{message}" if Run.warned.add?(message)
-        end
+        warnings(project).each { |message| warn "rubocop-declscope: #{message}" if Run.warned.add?(message) }
         analysis = ::Declscope::Analysis.new(project, fixes: !shrink && :directives, shrink: shrink && :only)
         found = analysis.diagnostics
         # Only the unsaved file can be corrected, and verifying edits analyzes the project once more.
@@ -97,6 +95,11 @@ module RuboCop
             (states[path] ||= []) << State.new(contents[path], findings.fetch(path, []))
           end
         end
+      end
+
+      def warnings(project)
+        project.failures.values.map { |message| "skipped a package with a syntax error: #{message}" } +
+          project.sources.map { |file| ::Declscope::Packs.for(file.config, @root) }.uniq.flat_map(&:warnings)
       end
 
       # Analysis#verify withdraws every edit when one of them causes a new finding. RuboCop corrects
