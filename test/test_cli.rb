@@ -190,6 +190,22 @@ class CLITest < Minitest::Test
     assert_equal 1, output.scan("does not exist").size
   end
 
+  def test_outside_uses_move_with_the_edits_of_their_file
+    configure("Declscope/OutsideUse:\n  Enabled: true\n")
+    child = "class Child < Base\n  private def own = 1\n  def call = token\nend\n"
+    write("child.rb", child)
+    write("grandchild.rb", "class Grandchild < Child\n  def other = own\nend\n")
+    output, status = rubocop("-a", "child.rb")
+    assert_includes read("child.rb"), "# declscope:"
+    assert_match(/^child\.rb:4:14: C: Declscope\/OutsideUse: .*; declared in base\.rb$/, output)
+    assert_equal 1, status
+
+    write("child.rb", child)
+    output, status = rubocop("-a", "base.rb", "child.rb")
+    refute_match(/^child\.rb:4:14: C: Declscope\/OutsideUse/, output)
+    assert_equal 0, status
+  end
+
   def test_unreferenced_is_opt_in
     write("base.rb", "class Base\n  private def token = 1\n  private def forgotten_helper = 2\nend\n")
     refute_includes rubocop.first, "Unreferenced"

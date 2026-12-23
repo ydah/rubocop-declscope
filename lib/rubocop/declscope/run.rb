@@ -37,7 +37,7 @@ module RuboCop
       end
 
       # One use that a boundary finding rejects, in the shape of a finding about the using file.
-      Use = Data.define(:line, :column, :rule, :message, :related, :edits)
+      Use = Data.define(:line, :column, :rule, :message, :related, :edits, :finding)
 
       # What each kind of cop asks declscope for, and the rules that it reports. An ordinary analysis
       # already reports the other rules.
@@ -112,9 +112,11 @@ module RuboCop
           # Other corrections rarely add a finding, and the next run reports it.
           return none if uses ? saved.uses.empty? : settled?(saved, text)
 
-          # This run may leave the files that declare what is used here as they are.
-          fixed = corrected(mode)[path] unless uses
-          return fixed if fixed&.describes?(text)
+          fixed = corrected(mode)[path]
+          if fixed&.describes?(text)
+            return fixed unless uses
+            return fixed.with(uses: moved(saved, fixed.content.b, mode)) if saved.findings.any? { |finding| finding.edits.any? }
+          end
         end
 
         analyze(mode:, overlay: { path => encode(text) }).fetch(path, none)
@@ -139,6 +141,23 @@ module RuboCop
         @corrected[mode] ||= guard do
           changes = ::Declscope::Fix.changes(analyze(mode:).each_value.flat_map(&:findings))
           build(mode, changes.transform_keys(&:path))
+        end
+      end
+
+      # The uses in a file after its own edits. This run may leave the files that declare them as they are,
+      # so a use goes away only when the edits of the declaring file are on disk.
+      def moved(state, text, mode)
+        written = Hash.new do |cache, path|
+          cache[path] = File.binread(File.join(@root, path)) == corrected(mode)[path]&.content&.b
+        end
+        lines = state.content.b.lines
+        edits = state.findings.flat_map(&:edits).uniq
+        left = state.uses.reject { |use| use.finding.edits.any? && written[use.finding.path] }
+        left.map do |use|
+          offset = lines.first(use.line - 1).sum(&:bytesize) + use.column - 1
+          offset += edits.select { |edit| edit.start <= offset }.sum { |edit| edit.text.bytesize - (edit.finish - edit.start) }
+          before = text.byteslice(0, offset)
+          use.with(line: before.count("\n") + 1, column: offset - (before.rindex("\n") || -1))
         end
       end
 
@@ -205,7 +224,7 @@ module RuboCop
         findings.each_with_object({}) do |finding, uses|
           finding.related.each do |use|
             (uses[use[:path]] ||= []) << Use.new(use[:line], use[:column], finding.rule,
-                                                "#{finding.message}; declared in #{finding.path}", [], [])
+                                                "#{finding.message}; declared in #{finding.path}", [], [], finding)
           end
         end
       end
