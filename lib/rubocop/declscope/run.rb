@@ -115,7 +115,7 @@ module RuboCop
           fixed = corrected(mode)[path]
           if fixed&.describes?(text)
             return fixed unless uses
-            return fixed.with(uses: moved(saved, fixed.content.b, mode)) if saved.findings.any? { |finding| finding.edits.any? }
+            return fixed.with(uses: moved(saved, fixed.content.b)) if saved.findings.any? { |finding| finding.edits.any? }
           end
         end
 
@@ -144,15 +144,12 @@ module RuboCop
         end
       end
 
-      # The uses in a file after its own edits. This run may leave the files that declare them as they are,
-      # so a use goes away only when the edits of the declaring file are on disk.
-      def moved(state, text, mode)
-        written = Hash.new do |cache, path|
-          cache[path] = File.binread(File.join(@root, path)) == corrected(mode)[path]&.content&.b
-        end
+      # The uses in a file after its own edits. Uses of other files' declarations stay, because parallel
+      # workers cannot tell whether those files will be corrected.
+      def moved(state, text)
         lines = state.content.b.lines
         edits = state.findings.flat_map(&:edits).uniq
-        left = state.uses.reject { |use| use.finding.edits.any? && written[use.finding.path] }
+        left = state.uses.reject { |use| use.finding.edits.any? && state.findings.any? { |own| own.equal?(use.finding) } }
         left.map do |use|
           offset = lines.first(use.line - 1).sum(&:bytesize) + use.column - 1
           offset += edits.select { |edit| edit.start <= offset }.sum { |edit| edit.text.bytesize - (edit.finish - edit.start) }

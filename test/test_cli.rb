@@ -201,9 +201,9 @@ class CLITest < Minitest::Test
     assert_equal 1, status
 
     write("child.rb", child)
-    output, status = rubocop("-a", "base.rb", "child.rb")
-    refute_match(/^child\.rb:4:14: C: Declscope\/OutsideUse/, output)
-    assert_equal 0, status
+    output, = rubocop("-a", "base.rb", "child.rb")
+    assert_match(/^child\.rb:4:14: C: Declscope\/OutsideUse/, output)
+    assert_equal 0, rubocop("base.rb", "child.rb").last
   end
 
   def test_unreferenced_is_opt_in
