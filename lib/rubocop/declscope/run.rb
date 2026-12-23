@@ -11,8 +11,10 @@ module RuboCop
         def collect = nil
       end
 
-      # sources: analyzed contents by project-relative path. findings: declscope findings by the same path.
-      Result = Data.define(:sources, :findings)
+      # The declscope findings for one content of a file. The content is nil when the file was not analyzed.
+      State = Data.define(:content, :findings) do
+        def describes?(text) = content.nil? || content.encode(Encoding::UTF_8).gsub("\r\n", "\n") == text
+      end
 
       # Parsed files by root, reused by later runs of a long-lived process such as a language server.
       @parsed = Hash.new { |cache, root| cache[root] = {} }
@@ -48,23 +50,24 @@ module RuboCop
         end
       end
 
-      # The findings for a file whose text is the given one, and the content their offsets refer to.
+      # The state of a file whose text is the given one.
       # Without unsaved, a file whose text differs from the disk was corrected by this run.
-      def findings(file, text, shrink: false, unsaved: false)
-        path = relative(file)
-        return [[], text] unless path
+      def state(file, text, shrink: false, unsaved: false)
+        none = State.new(text, [])
+        return none unless (path = relative(file))
 
         unless unsaved
-          saved = analyze(shrink:)
-          content, found = saved.sources[path], saved.findings.fetch(path, [])
-          return [found, content || text] if content.nil? || normalize(content) == text
-          return [[], text] if settled?(content, found, text)
+          saved, corrected = analyze(shrink:).fetch(path) { return none }
+          return saved if saved.describes?(text)
+          # Edits that became possible only now are not verified yet.
+          return corrected if corrected&.describes?(text) && corrected.findings.none? { |finding| finding.edits.any? }
+          return none if settled?(saved, text)
         end
 
-        result = analyze(shrink:, overlay: { path => encode(text) })
-        [result.findings.fetch(path, []), result.sources.fetch(path, text)]
+        analyze(shrink:, overlay: { path => encode(text) }).fetch(path, [none]).first
       end
 
+      # The states of each file by project-relative path: as analyzed, then with every edit applied.
       def analyze(shrink: false, overlay: {})
         key = [@root, checksum, overlay]
         slot = [shrink, overlay.empty?]
@@ -86,9 +89,49 @@ module RuboCop
         found = analysis.diagnostics
         # Only the unsaved file can be corrected, and verifying edits analyzes the project once more.
         found = found.select { |finding| overlay.key?(finding.path) } unless overlay.empty?
-        analysis.verify(found)
-        Result.new(project.sources.to_h { |file| [file.path, file.content] },
-                   reported(found, project, shrink).group_by(&:path))
+        corrected = verify(analysis, found)
+        [[analysis.sources, found], corrected].compact.each_with_object({}) do |(sources, findings), states|
+          contents = sources.to_h { |file| [file.path, file.content] }
+          findings = reported(findings, project, shrink).group_by(&:path)
+          (contents.keys | findings.keys).each do |path|
+            (states[path] ||= []) << State.new(contents[path], findings.fetch(path, []))
+          end
+        end
+      end
+
+      # Analysis#verify withdraws every edit when one of them causes a new finding. RuboCop corrects
+      # files one by one, so withdraw only the edits of the files that got new findings.
+      # Returns the sources and findings after the remaining edits, or nil without edits.
+      def verify(analysis, findings)
+        loop do
+          selected = findings.select { |finding| finding.edits.any? }
+          return if selected.empty?
+
+          after = apply(analysis, selected)
+          paths = regressions(analysis, selected, after).map(&:path)
+          return [after.sources, after.diagnostics] if paths.empty?
+
+          culprits = selected.select { |finding| paths.include?(finding.path) }
+          (culprits.empty? ? selected : culprits).each { |finding| finding.edits = [] }
+        end
+      rescue ::Declscope::Error
+        findings.each { |finding| finding.edits = [] }
+        nil
+      end
+
+      def apply(analysis, selected)
+        changes = ::Declscope::Fix.changes(selected)
+        sources = analysis.sources.map { |file| changes.key?(file) ? file.with_content(changes[file]) : file }
+        evidence = analysis.evidence
+        evidence &&= ::Declscope::Evidence.new(evidence.snapshot, evidence.trace).bind(sources)
+        ::Declscope::Analysis.new(analysis.project, sources:, fixes: :directives, evidence:)
+      end
+
+      def regressions(analysis, selected, after)
+        expected = (analysis.diagnostics - selected).map(&:signature).tally
+        after.diagnostics.select do |finding|
+          (expected[finding.signature] = expected.fetch(finding.signature, 0) - 1).negative?
+        end
       end
 
       def reported(findings, project, shrink)
@@ -112,13 +155,13 @@ module RuboCop
 
       # Verified edits leave nothing to report, so analyzing the corrected text again is needed only
       # when some finding has no edit or some edit was not applied.
-      def settled?(content, findings, text)
-        edits = findings.map { |finding| finding.edits.first }
+      def settled?(state, text)
+        edits = state.findings.map { |finding| finding.edits.first }
         return true if edits.empty?
         return false if edits.include?(nil)
 
         added = edits.sum { |edit| edit.text.empty? ? -1 : 1 }
-        text.scan("declscope:").size == content.b.scan("declscope:").size + added
+        text.scan("declscope:").size == state.content.b.scan("declscope:").size + added
       end
 
       def relative(file)
@@ -127,8 +170,6 @@ module RuboCop
       rescue SystemCallError
         nil
       end
-
-      def normalize(content) = content.encode(Encoding::UTF_8).gsub("\r\n", "\n")
 
       def encode(text)
         text.encode(Parser::Source::Buffer.recognize_encoding(text.b) || Encoding::UTF_8).b

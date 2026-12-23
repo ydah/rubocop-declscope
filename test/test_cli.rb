@@ -85,6 +85,16 @@ class CLITest < Minitest::Test
     assert_equal 0, rubocop.last
   end
 
+  def test_an_edit_that_causes_a_new_finding_does_not_withhold_other_files_edits
+    write("wide.rb", "# declscope:shared\nclass Wide\n  private def one = 1\n  private def two = 2\nend\n")
+    write("wide_user.rb", "class WideUser < Wide\n  def call = one\nend\n")
+    wide = read("wide.rb")
+    output, = rubocop("-a")
+    assert_includes read("base.rb"), "# declscope:shared(descendants)"
+    assert_equal wide, read("wide.rb")
+    assert_includes output, "wide.rb"
+  end
+
   def test_unsaved_source_is_analyzed
     unsaved = "# Unsaved\nclass Base\n  private def token = 1\nend\n"
     output, = rubocop("--stdin", "base.rb", stdin: unsaved)

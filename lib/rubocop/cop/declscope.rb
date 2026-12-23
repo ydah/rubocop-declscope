@@ -11,10 +11,11 @@ module RuboCop
 
         def on_new_investigation
           text = processed_source.buffer.source
-          findings, content = run.findings(processed_source.file_path, text,
-                                           shrink: self.class::SHRINK, unsaved: !@options[:stdin].nil?)
+          state = run.state(processed_source.file_path, text,
+                            shrink: self.class::SHRINK, unsaved: !@options[:stdin].nil?)
+          content = state.content || text
           # RuboCop keeps one offense per range, so findings about the same place share one.
-          findings.group_by { |finding| [finding.line, finding.column] }.each_value do |group|
+          state.findings.group_by { |finding| [finding.line, finding.column] }.each_value do |group|
             report(group, content)
           end
         end
