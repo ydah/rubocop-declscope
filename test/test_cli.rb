@@ -328,6 +328,25 @@ class CLITest < Minitest::Test
     refute_includes rubocop.first, "left out"
   end
 
+  def test_workers_share_analyses_whatever_the_first_file_is
+    write("tmp/probe.rb", PROBE)
+    log = File.join(@directory, "tmp/analyses")
+    env = { "ANALYSIS_LOG" => log, "RUBYOPT" => "#{ENV['RUBYOPT']} -r#{File.join(@directory, 'tmp/probe.rb')}" }
+    processes = lambda do |*arguments|
+      FileUtils.rm_f(log)
+      rubocop(*arguments, env:)
+      File.readlines(log).uniq.size
+    end
+    (1..6).each { |i| write("sub/s#{i}.rb", "class S#{i}; end\n") }
+    processes.call("Gemfile")
+    assert_equal 1, processes.call, "after a run that inspected only the first file"
+    write("sub/.rubocop.yml", "inherit_from: ../.rubocop.yml\nDeclscope/Overpublic:\n  Enabled: true\n")
+    assert_equal 1, processes.call, "with a cop that only a subdirectory enables"
+    write("a/.rubocop.yml", "inherit_from: ../.rubocop.yml\nDeclscope/Scope:\n  Enabled: false\n")
+    write("a/a.rb", "class A; end\n")
+    assert_equal 1, processes.call("a", "sub"), "with a first file that the cops do not inspect"
+  end
+
   def test_workers_share_one_analysis_and_cached_runs_need_none
     write("tmp/probe.rb", PROBE)
     log = File.join(@directory, "tmp/analyses")
