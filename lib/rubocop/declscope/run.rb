@@ -17,7 +17,7 @@ module RuboCop
         def read(relative, path, ...) = (@contents ||= {})[path] = super
       end
 
-      # Also finds unsaved files that are not on disk yet.
+      # A project whose files can be replaced without reading it again.
       class Project < ::Declscope::Project
         # The same project with other contents by path, without a look at the disk. A file whose content
         # has a syntax error is left out.
@@ -33,16 +33,6 @@ module RuboCop
         protected
 
         attr_writer :sources
-
-        private
-
-        def each_source_path(dir, ...)
-          super
-          @overlay.each_key do |relative|
-            path = File.join(root, relative)
-            yield path, relative, false, nil if File.dirname(path) == dir && !File.exist?(path) && RUBY_FILES.include?(File.extname(path))
-          end
-        end
       end
 
       # The declscope findings for one content of a file, and the uses in it that other files' findings
