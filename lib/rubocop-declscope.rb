@@ -2,6 +2,7 @@
 
 require "declscope/workspace"
 require "fileutils"
+require "json"
 require "lint_roller"
 require "rubocop"
 require_relative "rubocop/declscope/version"

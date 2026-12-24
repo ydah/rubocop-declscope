@@ -189,22 +189,27 @@ module RuboCop
         end
       end
 
+      # A stored fingerprint comes with the warnings that its analysis gave.
       def recall(path)
-        value = File.read(path) if path && File.file?(path)
-        value if value&.match?(/\A\h{64}\z/)
-      rescue SystemCallError
+        value, *messages = JSON.parse(File.read(path)) if path && File.file?(path)
+        announce(messages) if value
+        value
+      rescue SystemCallError, JSON::ParserError
         nil
       end
 
-      # A warning is repeated only by an analysis, so a project with warnings is analyzed every time.
       def remember(path, value)
-        return if path.nil? || Run.warned.any?
+        return unless path
 
         FileUtils.mkdir_p(File.dirname(path))
-        File.write("#{path}.#{Process.pid}", value)
+        File.write("#{path}.#{Process.pid}", JSON.generate([value, *warnings(project)]))
         File.rename("#{path}.#{Process.pid}", path)
-      rescue SystemCallError
+      rescue SystemCallError, JSON::GeneratorError
         nil
+      end
+
+      def announce(messages)
+        messages.each { |message| warn "rubocop-declscope: #{message}" if Run.warned.add?(message) }
       end
 
       def digest(states)
@@ -230,7 +235,7 @@ module RuboCop
 
       def build(mode, contents, project)
         options, rules = MODES.fetch(mode)
-        warnings(project).each { |message| warn "rubocop-declscope: #{message}" if Run.warned.add?(message) }
+        announce(warnings(project))
         analysis = Run.workspaces[@root].analyze(project, **options)
         # A directive may name a namespace that only a skipped file defines.
         rules -= [::Declscope::Rule::DIRECTIVE] if project.skipped.any?

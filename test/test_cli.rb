@@ -247,7 +247,15 @@ class CLITest < Minitest::Test
 
   def test_a_skipped_file_is_reported_by_every_run
     write("pkg/broken.rb", "class X; def\n")
-    2.times { assert_includes rubocop.first, "left out a file with a syntax error" }
+    write("tmp/probe.rb", PROBE)
+    log = File.join(@directory, "tmp/analyses")
+    env = { "ANALYSIS_LOG" => log, "RUBYOPT" => "#{ENV['RUBYOPT']} -r#{File.join(@directory, 'tmp/probe.rb')}" }
+    assert_equal 1, rubocop(env:).first.scan("left out a file with a syntax error").size
+    File.delete(log)
+    assert_equal 1, rubocop(env:).first.scan("left out a file with a syntax error").size
+    refute_path_exists log
+    File.delete(File.join(@directory, "pkg/broken.rb"))
+    refute_includes rubocop.first, "left out"
   end
 
   def test_workers_share_one_analysis_and_cached_runs_need_none
