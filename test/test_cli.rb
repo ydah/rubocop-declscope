@@ -1,7 +1,9 @@
 # frozen_string_literal: true
 
+require "json"
 require "minitest/autorun"
 require "open3"
+require "timeout"
 require "tmpdir"
 require "fileutils"
 
@@ -46,6 +48,35 @@ class CLITest < Minitest::Test
       Declscope/Scope:
         Enabled: true
     YAML
+  end
+
+  # Yields a function that opens or changes a file in the editor and returns the cop and line of each diagnostic.
+  def language_server
+    Open3.popen2("rubocop", "--lsp", chdir: @directory, err: File::NULL) do |input, output|
+      send = lambda do |message|
+        body = JSON.generate({ jsonrpc: "2.0" }.merge(message))
+        input.write("Content-Length: #{body.bytesize}\r\n\r\n#{body}")
+        input.flush
+      end
+      receive = lambda do
+        length = Timeout.timeout(60) { output.gets("\r\n\r\n") }[/Content-Length: (\d+)/i, 1]
+        JSON.parse(output.read(Integer(length)))
+      end
+      send.call(id: 1, method: "initialize", params: { processId: nil, rootUri: "file://#{@directory}", capabilities: {} })
+      nil until receive.call["id"] == 1
+      yield(lambda do |path, text|
+        document = { uri: "file://#{File.join(@directory, path)}", languageId: "ruby", version: 1, text: }
+        send.call(method: "textDocument/didOpen", params: { textDocument: document })
+        loop do
+          message = receive.call
+          next unless message["method"] == "textDocument/publishDiagnostics" && message["params"]["uri"] == document[:uri]
+
+          break message["params"]["diagnostics"].map { |found| [found["code"], found["range"]["start"]["line"] + 1] }
+        end
+      end)
+      send.call(id: 2, method: "shutdown", params: nil)
+      send.call(method: "exit")
+    end
   end
 
   def rubocop(*arguments, stdin: "", chdir: @directory, env: {})
@@ -136,6 +167,21 @@ class CLITest < Minitest::Test
     output, = rubocop("-a", "--stdin", "base.rb", stdin: unsaved)
     assert output.end_with?("# Unsaved\nclass Base\n  # declscope:shared(descendants)\n  private def token = 1\nend\n"), output
     assert_equal 0, rubocop("--stdin", "child.rb", stdin: "class Child < Base\nend\n").last
+  end
+
+  def test_the_language_server_follows_edits_and_saves
+    configure("Declscope/OutsideUse:\n  Enabled: true\n")
+    base = read("base.rb")
+    child = read("child.rb")
+    write("child.rb", "class Child < Base\nend\n")
+    language_server do |lines|
+      assert_empty lines.call("base.rb", base)
+      assert_equal [["Declscope/OutsideUse", 2]], lines.call("child.rb", child)
+      assert_equal [["Declscope/OutsideUse", 3]], lines.call("child.rb", "# Moved\n#{child}")
+      write("child.rb", child)
+      assert_equal [["Declscope/Scope", 2]], lines.call("base.rb", base)
+      assert_empty lines.call("base.rb", base.sub("  private", "  # declscope:shared(descendants)\n  private"))
+    end
   end
 
   def test_a_new_unsaved_file_is_analyzed
