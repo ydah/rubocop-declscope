@@ -90,6 +90,9 @@ module RuboCop
           @options = options
           @current
         end
+
+        # Lets the next run look at the disk again.
+        def reset = @options = nil
       end
 
       def initialize(root: ::Declscope::Project.root)

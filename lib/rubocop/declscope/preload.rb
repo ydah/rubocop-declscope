@@ -8,6 +8,12 @@ module RuboCop
       # RuboCop has no public hook here. Without these private methods each worker analyzes on its own.
       REQUIRED = %i[mobilized_cop_classes cached_run? cached_result].freeze
 
+      # Editors may run one runner again and again with the same options.
+      def run(...)
+        Run.reset
+        super
+      end
+
       private
 
       def find_target_files(...)

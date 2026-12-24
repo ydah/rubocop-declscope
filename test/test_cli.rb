@@ -184,6 +184,30 @@ class CLITest < Minitest::Test
     end
   end
 
+  # Ruby LSP keeps one runner and changes its options in place.
+  def test_a_runner_that_runs_again_sees_saved_files
+    write("tmp/editor.rb", <<~RUBY)
+      require "rubocop"
+      runner = Class.new(RuboCop::Runner) do
+        attr_reader :offenses
+
+        def file_finished(_file, offenses) = @offenses = offenses
+      end
+      options = { stdin: File.read("base.rb"), formatters: [["quiet", File::NULL]] }
+      runner = runner.new(options, RuboCop::ConfigStore.new)
+      count = lambda do
+        runner.run(["base.rb"])
+        runner.offenses.size
+      end
+      before = count.call
+      File.write("child.rb", "class Child < Base; end")
+      options[:stdin] = File.read("base.rb")
+      puts [before, count.call].inspect
+    RUBY
+    output, = Open3.capture3("ruby", "tmp/editor.rb", chdir: @directory)
+    assert_equal "[1, 0]\n", output
+  end
+
   def test_a_new_unsaved_file_is_analyzed
     configure("Declscope/OutsideUse:\n  Enabled: true\n")
     source = "class Other < Base\n  def call = token\nend\n"
