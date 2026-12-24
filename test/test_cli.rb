@@ -216,6 +216,16 @@ class CLITest < Minitest::Test
     assert_equal 0, rubocop("--stdin", "other.txt", stdin: source).last
   end
 
+  def test_an_unsaved_template_needs_no_analysis
+    write("tmp/probe.rb", PROBE)
+    log = File.join(@directory, "tmp/analyses")
+    env = { "ANALYSIS_LOG" => log, "RUBYOPT" => "#{ENV['RUBYOPT']} -r#{File.join(@directory, 'tmp/probe.rb')}" }
+    assert_equal 0, rubocop("--stdin", "index.html.erb", stdin: "token\n", env:).last
+    refute_path_exists log
+    assert_equal 1, rubocop("--stdin", "base.rb", stdin: read("base.rb"), env:).last
+    assert_path_exists log
+  end
+
   def test_files_reached_through_a_symlink_are_reported
     link = "#{@directory}-link"
     File.symlink(@directory, link)

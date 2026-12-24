@@ -125,6 +125,8 @@ module RuboCop
       # Without unsaved, a file whose text differs from the disk was corrected by this run.
       def state(file, text, mode: :scope, uses: false, unsaved: false)
         none = State.new(text, [], [])
+        # Plugins such as rubocop-erb inspect the Ruby in templates, which declscope reports nothing about.
+        return none if ::Declscope::Project::TEMPLATES.include?(File.extname(file))
         return none unless (path = relative(file))
 
         unless unsaved
