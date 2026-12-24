@@ -20,6 +20,8 @@ plugins:
   - rubocop-declscope
 ```
 
+[Standard](https://github.com/standardrb/standard) takes the same lines in `.standard.yml`.
+
 ## Usage
 
 Run `bundle exec rubocop --only Declscope/Scope` from your project root.
