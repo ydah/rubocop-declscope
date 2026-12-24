@@ -5,11 +5,13 @@ directive findings in RuboCop. Requires Ruby 3.3 or later and RuboCop 1.72 or la
 
 ## Installation
 
-Add the plugin to your Gemfile and run `bundle install`.
+The plugin and declscope are not on RubyGems yet. Add both to your Gemfile from
+GitHub and run `bundle install`.
 
 ```ruby
 group :development do
-  gem "rubocop-declscope", require: false
+  gem "rubocop-declscope", git: "https://github.com/ydah/rubocop-declscope.git", require: false
+  gem "declscope", git: "https://github.com/ydah/declscope.git", require: false
 end
 ```
 
