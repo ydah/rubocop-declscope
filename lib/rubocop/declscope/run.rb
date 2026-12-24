@@ -40,7 +40,7 @@ module RuboCop
           super
           @overlay.each_key do |relative|
             path = File.join(root, relative)
-            yield path, false, nil if File.dirname(path) == dir && !File.exist?(path) && RUBY_FILES.include?(File.extname(path))
+            yield path, relative, false, nil if File.dirname(path) == dir && !File.exist?(path) && RUBY_FILES.include?(File.extname(path))
           end
         end
       end

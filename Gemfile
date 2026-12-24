@@ -4,4 +4,4 @@ gemspec
 gem "minitest", "~> 5.25"
 gem "rake", ">= 13"
 # Not on rubygems.org yet.
-gem "declscope", git: "https://github.com/ydah/declscope.git", ref: "f958006a7320799578203a5c35362db4d9624b5d"
+gem "declscope", git: "https://github.com/ydah/declscope.git", ref: "12b6d9c6479ca0c5ad6fa642984089481a922d3f"
