@@ -60,15 +60,15 @@ module RuboCop
                 overpublic: [{ fixes: false, shrink: :only }, [::Declscope::Rule::OVERPUBLIC, ::Declscope::Rule::UNUSED]],
                 unreferenced: [{ fixes: false, dead: true }, [::Declscope::Rule::UNREFERENCED, ::Declscope::Rule::UNUSED]] }.freeze
 
-      # Files and workspaces by root. Later analyses in the process redo only what changed.
+      # Files by root and analyses by root and mode. Later analyses in the process redo only what changed.
       @parsed = Hash.new { |cache, root| cache[root] = {} }
-      @workspaces = Hash.new { |cache, root| cache[root] = ::Declscope::Workspace.new(root:) }
+      @analyses = {}
       @results = {}
       @saved = []
       @warned = Set.new
 
       class << self
-        attr_reader :parsed, :workspaces, :results, :warned
+        attr_reader :parsed, :analyses, :results, :warned
         # The directory that keeps fingerprints between processes, or nil without RuboCop's cache.
         attr_accessor :store
         # The project on disk as last read, after what identifies it.
@@ -236,7 +236,10 @@ module RuboCop
       def build(mode, contents, project)
         options, rules = MODES.fetch(mode)
         announce(warnings(project))
-        analysis = Run.workspaces[@root].analyze(project, **options)
+        # An updated analysis would keep its first answer about unreferenced declarations.
+        analysis = Run.analyses[[@root, mode]]&.update(project) unless options[:dead]
+        analysis ||= ::Declscope::Analysis.new(project, **options)
+        Run.analyses[[@root, mode]] = analysis
         # A directive may name a namespace that only a skipped file defines.
         rules -= [::Declscope::Rule::DIRECTIVE] if project.skipped.any?
         findings = analysis.diagnostics.select { |finding| rules.include?(finding.rule) }

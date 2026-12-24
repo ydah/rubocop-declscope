@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "declscope/workspace"
+require "declscope"
 require "fileutils"
 require "json"
 require "lint_roller"
