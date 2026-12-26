@@ -103,7 +103,7 @@ class CLITest < Minitest::Test
 
   def test_autocorrection_keeps_reporting_what_it_cannot_correct
     configure("Style/StringLiterals:\n  Enabled: true\n")
-    write("base.rb", "class Base\n  def run; end; private def token = 1\n  NAME = \"a\"\nend\n")
+    write("base.rb", "class Base\n  def run; end; \\\n  private def token = 1\n  NAME = \"a\"\nend\n")
     output, status = rubocop("-a")
     assert_includes read("base.rb"), "NAME = 'a'"
     assert_includes output, "[boundary]"
@@ -112,7 +112,7 @@ class CLITest < Minitest::Test
 
   def test_autocorrection_does_not_read_files_that_other_workers_rewrite
     configure("Style/StringLiterals:\n  Enabled: true\n")
-    write("base.rb", "class Base\n  def run; end; private def token = 1\n  NAME = \"a\"\nend\n")
+    write("base.rb", "class Base\n  def run; end; \\\n  private def token = 1\n  NAME = \"a\"\nend\n")
     write("tmp/probe.rb", <<~RUBY)
       require "rubocop"
       RuboCop::Cop::Style::StringLiterals.prepend(Module.new do
