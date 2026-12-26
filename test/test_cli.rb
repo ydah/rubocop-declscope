@@ -240,10 +240,21 @@ class CLITest < Minitest::Test
     write("pkg/user.rb", "class User < Base\n  def call = token\nend\n")
     write("pkg/broken.rb", "class X; def\n")
     output, = rubocop
-    assert_includes output, "left out a file with a syntax error: pkg/broken.rb"
+    assert_includes output, "left out pkg/broken.rb:1:"
     assert_includes output, "Base#other"
     refute_includes output, "does not exist"
     assert_includes output, "Lint/Syntax"
+  end
+
+  def test_a_directory_that_cannot_be_read_is_left_out
+    write("locked/a.rb", "class A; end\n")
+    locked = File.join(@directory, "locked")
+    File.chmod(0, locked)
+    output, = rubocop("base.rb")
+    assert_includes output, "rubocop-declscope: left out locked: no permission"
+    assert_includes output, "[boundary]"
+  ensure
+    File.chmod(0o755, locked)
   end
 
   def test_a_gem_version_that_a_pack_does_not_cover_is_reported_once
@@ -330,9 +341,9 @@ class CLITest < Minitest::Test
     write("tmp/probe.rb", PROBE)
     log = File.join(@directory, "tmp/analyses")
     env = { "ANALYSIS_LOG" => log, "RUBYOPT" => "#{ENV['RUBYOPT']} -r#{File.join(@directory, 'tmp/probe.rb')}" }
-    assert_equal 1, rubocop(env:).first.scan("left out a file with a syntax error").size
+    assert_equal 1, rubocop(env:).first.scan("left out pkg/broken.rb").size
     File.delete(log)
-    assert_equal 1, rubocop(env:).first.scan("left out a file with a syntax error").size
+    assert_equal 1, rubocop(env:).first.scan("left out pkg/broken.rb").size
     refute_path_exists log
     File.delete(File.join(@directory, "pkg/broken.rb"))
     refute_includes rubocop.first, "left out"

@@ -260,7 +260,7 @@ module RuboCop
       end
 
       def warnings(project)
-        project.skipped.values.map { |message| "left out a file with a syntax error: #{message}" } +
+        project.skipped.values.map { |message| "left out #{message}" } +
           project.sources.map { |file| ::Declscope::Packs.for(file.config, @root) }.uniq.flat_map(&:warnings)
       end
 
