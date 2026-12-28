@@ -99,7 +99,7 @@ module RuboCop
           extra = ["Gemfile.lock", "gems.locked", ::Declscope::Evidence::SNAPSHOT, ::Declscope::Evidence::TRACE]
                   .map { |name| File.join(@root, name) }.select { |path| File.file?(path) }
           inputs = Inputs.new(root: @root, cache: Run.parsed[@root])
-          (inputs.paths.sort + extra).each_with_object(Digest::SHA256.new) do |path, digest|
+          (inputs.paths.sort + extra + neighbors).each_with_object(Digest::SHA256.new) do |path, digest|
             digest << path << "\0" << inputs.digest(path)
           end.update(inputs.skipped.values.inspect).hexdigest
         end
@@ -151,6 +151,16 @@ module RuboCop
       end
 
       private
+
+      # The code of gems that the lockfile takes from directories outside the project, as deep as Bundler
+      # looks for them. That of other gems changes only with their versions.
+      def neighbors
+        lockfiles = %w[Gemfile.lock gems.locked].map { |name| File.join(@root, name) }.select { |path| File.file?(path) }
+        remotes = lockfiles.flat_map { |path| File.binread(path).scan(/^PATH\r?\n  remote: ([^\r\n]+)/n).flatten }
+        directories = remotes.map { |remote| File.expand_path(remote, @root.b) }
+                             .reject { |directory| "#{directory}/".start_with?("#{@root}/".b) }
+        directories.flat_map { |directory| Dir[File.join(directory, "{,*/,*/*/}{lib,app}/**/*.rb")] }.uniq.sort
+      end
 
       # The project as this run found it. Parallel workers rewrite files while others analyze, so a
       # correcting run must not read it again.

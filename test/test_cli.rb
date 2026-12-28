@@ -269,6 +269,26 @@ class CLITest < Minitest::Test
     assert_includes rubocop("named.rb").first, "is not a valid"
   end
 
+  def test_an_edit_of_a_gem_beside_the_project_is_analyzed
+    write("tmp/probe.rb", PROBE)
+    log = File.join(@directory, "tmp/analyses")
+    env = { "ANALYSIS_LOG" => log, "RUBYOPT" => "#{ENV['RUBYOPT']} -r#{File.join(@directory, 'tmp/probe.rb')}" }
+    write("app/Gemfile", "")
+    write("app/Gemfile.lock", "PATH\n  remote: ../engine\n  specs:\n    engine (0.1.0)\n")
+    write("app/order.rb", "class Order; end\n")
+    write("engine/lib/engine.rb", "module Engine; end\n")
+    analyzed = lambda do
+      FileUtils.rm_f(log)
+      rubocop(chdir: File.join(@directory, "app"), env:)
+      File.exist?(log)
+    end
+    assert analyzed.call
+    refute analyzed.call
+    write("engine/lib/engine.rb", "class Order; end\n")
+    assert analyzed.call
+    refute analyzed.call
+  end
+
   def test_a_file_that_cannot_be_read_is_left_out_with_cached_results
     rubocop("base.rb")
     write("secret.rb", "class Secret; end\n")
