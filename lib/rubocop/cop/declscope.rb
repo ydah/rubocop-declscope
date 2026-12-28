@@ -50,7 +50,7 @@ module RuboCop
         def highlight(finding, content)
           line = processed_source.buffer.line_range(finding.line)
           column = content.lines.fetch(finding.line - 1, "").byteslice(0, finding.column - 1).length
-          name = line.source[column..].to_s[/\A(?:#.*\S|[@$]*[[:word:]]+[!?]?)/]
+          name = line.source[column..].to_s[%r{\A(?:#.*\S|[@$]*[[:word:]]+[!?]?|\[\]?=?|[-+*/%&|^<>=~!]+@?)}]
           start = line.begin_pos + column
           range_at(start, [start + (name || " ").length, line.end_pos].min)
         end
