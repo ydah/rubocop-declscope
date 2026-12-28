@@ -36,7 +36,7 @@ lockfile or runtime evidence in `tmp/declscope/` changed. After an edit, RuboCop
 reuses the cached results of the other files unless the project's findings changed.
 
 Editors and `rubocop --stdin` get findings for unsaved text, also in a new file.
-A file that contains a syntax error and a directory that cannot be read are left out with a warning.
+Files with a syntax error, and files and directories that cannot be read, are left out with a warning.
 
 Use `bundle exec rubocop -a --only Declscope/Scope` to insert or remove
 directives. A boundary fix inserts the narrowest scope that admits every use,

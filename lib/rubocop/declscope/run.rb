@@ -8,7 +8,11 @@ module RuboCop
       class Inputs < ::Declscope::Project
         def digest(path)
           content = @contents&.[](path)
-          content ? Digest::SHA256.digest(content) : Digest::SHA256.file(path).digest
+          return Digest::SHA256.file(path).digest unless content
+
+          # A directive may name a namespace in another directory, which must exist but may hold no files.
+          directories = content.b.scan(%r{declscope:namespace[ \t]+([^\s\0]+)/}n).flatten
+          Digest::SHA256.digest(content) + directories.map { |name| File.directory?(File.join(File.dirname(path).b, name)) }.join
         end
 
         private
@@ -97,7 +101,7 @@ module RuboCop
           inputs = Inputs.new(root: @root, cache: Run.parsed[@root])
           (inputs.paths.sort + extra).each_with_object(Digest::SHA256.new) do |path, digest|
             digest << path << "\0" << inputs.digest(path)
-          end.hexdigest
+          end.update(inputs.skipped.values.inspect).hexdigest
         end
       end
 

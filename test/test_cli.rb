@@ -257,6 +257,35 @@ class CLITest < Minitest::Test
     File.chmod(0o755, locked)
   end
 
+  def test_cached_results_follow_the_directory_of_a_namespace
+    write("named.rb", "# declscope:namespace billing/tax\n\nclass Named; end\n")
+    assert_includes rubocop("named.rb").first, "does not exist"
+    billing = File.join(@directory, "billing")
+    Dir.mkdir(billing)
+    assert_equal 0, rubocop("named.rb").last
+    Dir.rmdir(billing)
+    assert_includes rubocop("named.rb").first, "does not exist"
+    write("named.rb", "# declscope:namespace ~nobody/tax\n\nclass Named; end\n")
+    assert_includes rubocop("named.rb").first, "is not a valid"
+  end
+
+  def test_a_file_that_cannot_be_read_is_left_out_with_cached_results
+    rubocop("base.rb")
+    write("secret.rb", "class Secret; end\n")
+    File.chmod(0, File.join(@directory, "secret.rb"))
+    output, = rubocop("base.rb")
+    assert_includes output, "rubocop-declscope: left out secret.rb: no permission"
+    assert_includes output, "[boundary]"
+  end
+
+  def test_an_operator_is_highlighted
+    write("base.rb", "class Base\n  private def <=>(other) = 1\n  private def []=(key, value); end\nend\n")
+    write("child.rb", "class Child < Base\n  def call = self <=> 1\n  def set = self[1] = 2\nend\n")
+    output, = rubocop("base.rb")
+    assert_includes output, "  private def <=>(other) = 1\n              ^^^\n"
+    assert_includes output, "  private def []=(key, value); end\n              ^^^\n"
+  end
+
   def test_a_gem_version_that_a_pack_does_not_cover_is_reported_once
     write("Gemfile.lock", "GEM\n  specs:\n    rails (3.0.0)\n")
     output, status = rubocop
